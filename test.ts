@@ -24,6 +24,13 @@ test("Sessioni, misure e ciclo del piano", async (t) => {
       env,
       input: password,
     });
+  assert.throws(() =>
+    execFileSync(process.execPath, ["server.ts", "--trainer", "UnO"], {
+      env,
+      input: password,
+      stdio: ["pipe", "pipe", "pipe"],
+    }),
+  );
   const server = spawn(process.execPath, ["server.ts"], { env });
   t.after(() => {
     server.kill();
@@ -48,7 +55,7 @@ test("Sessioni, misure e ciclo del piano", async (t) => {
     await call("measures", {}, 401);
     await call("login", { login: "uno", password: "errata" }, 401);
   });
-  await call("login", { login: "uno", password });
+  await call("login", { login: "uNo", password });
   const { id: student } = await call("students", {
     body: { name: "Prova", birth: "", schedule: "Lun" },
   });
