@@ -1,0 +1,123 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { spawn, execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sample, catalog } from "./catalog.ts";
+import { labels, type Saved } from "./model.ts";
+
+test("Sessioni, misure e ciclo del piano", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "scheda-"));
+  const env = {
+    ...process.env,
+    HOST: "127.0.0.1",
+    NODE_ENV: "test",
+    DATA_DIR: dir,
+    PORT: "31876",
+  };
+  const password = randomUUID();
+  for (const login of ["uno", "due"])
+    execFileSync(process.execPath, ["server.ts", "--trainer", login], {
+      env,
+      input: password,
+    });
+  const server = spawn(process.execPath, ["server.ts"], { env });
+  t.after(() => {
+    server.kill();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await once(server.stdout, "data");
+  let cookie = "";
+  async function call(path: string, body?: object, status = 200) {
+    const r = await fetch("http://127.0.0.1:" + env.PORT + "/api/" + path, {
+      method: body ? "POST" : "GET",
+      headers: { cookie, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    assert.equal(r.status, status, path);
+    if (r.headers.has("set-cookie"))
+      cookie = r.headers.get("set-cookie")!.split(";")[0];
+    if (status === 200) return r.json();
+  }
+  await t.test("Accesso anonimo e password errata", async () => {
+    await call("data", undefined, 401);
+    await call("plans", {}, 401);
+    await call("measures", {}, 401);
+    await call("login", { login: "uno", password: "errata" }, 401);
+  });
+  await call("login", { login: "uno", password });
+  const { id: student } = await call("students", {
+    body: { name: "Prova", birth: "", schedule: "Lun" },
+  });
+  const m = {
+    ...Object.fromEntries(Object.keys(labels).map((k) => [k, ""])),
+    date: "2026-03-01",
+    weight: "67",
+  };
+  await t.test("Storico e correzione misure", async () => {
+    const { id } = await call("measures", { student, body: m });
+    await call("measures", { student, body: { ...m, date: "2026-03-02" } });
+    await call("measures", { id, student, body: { ...m, weight: "68" } });
+    assert.deepEqual(
+      (await call("data")).measures.map((x: typeof m) => x.weight),
+      ["67", "68"],
+    );
+  });
+  const original = sample();
+  original.from = "2026-01-01";
+  const { id } = await call("plans", { student, body: original });
+  const plans = async (): Promise<Saved[]> => (await call("data")).plans;
+  await t.test(
+    "Duplicazione indipendente, due attivazioni, archivio immutabile",
+    async () => {
+      await call("plans", { student, id, version: 1, action: "activate" });
+      const copy = await call("plans", {
+        student,
+        id,
+        version: 2,
+        action: "copy",
+      });
+      const draft = (await plans())[0];
+      assert.equal(draft.from, "");
+      assert.equal(draft.activated, null);
+      assert.deepEqual(draft.days, original.days);
+      draft.days[0].rows.reverse();
+      draft.days[0].rows[0].name = "Variante libera";
+      await call("plans", { student, ...copy, version: 1, body: draft });
+      await call("plans", { student, ...copy, version: 2, action: "activate" });
+      await call(
+        "plans",
+        { student, ...copy, version: 2, action: "activate" },
+        409,
+      );
+      draft.days[1].rows[0].load = "50 kg";
+      await call("plans", { student, ...copy, version: 3, body: draft });
+      await call("plans", { student, id, version: 3, body: draft }, 409);
+      catalog[0][0] = "Nome aggiornato";
+      const list = await plans();
+      assert.equal(list.filter((a) => a.status === "Attivo").length, 1);
+      assert.equal(list[0].days[1].rows[0].load, "50 kg");
+      assert.equal(list[1].status, "Archivio");
+      assert.deepEqual(list[1].days, original.days);
+      await call("plans", { student, ...copy, version: 4, action: "archive" });
+      assert.ok((await plans()).every((a) => a.status === "Archivio"));
+    },
+  );
+  await t.test("Isolamento trainer e invalidazione sessione", async () => {
+    const prior = cookie;
+    await call("logout", {});
+    cookie = prior;
+    await call("data", undefined, 401);
+    await call("login", { login: "due", password });
+    assert.deepEqual(await call("data"), {
+      students: [],
+      plans: [],
+      measures: [],
+    });
+    await call("plans", { student, id, version: 3, action: "copy" }, 404);
+    await call("measures", { student, id: 1, body: m }, 404);
+  });
+});
