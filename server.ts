@@ -27,8 +27,9 @@ function atomic<T>(fn: () => T) {
   }
 }
 atomic(() => {
-  if (!db.prepare("PRAGMA user_version").get()?.user_version)
-    db.exec(readFileSync("migrations/001.sql", "utf8"));
+  const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
+  if (version < 1) db.exec(readFileSync("migrations/001.sql", "utf8"));
+  if (version < 2) db.exec(readFileSync("migrations/002.sql", "utf8"));
 });
 const random = () => randomBytes(32).toString("hex");
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -66,7 +67,7 @@ app.use("/api", (req, res, next) => {
       count = attempts.get(ip) || 0;
     if (count >= 15) return res.sendStatus(429);
     attempts.set(ip, count + 1);
-    const user = db.prepare("SELECT * FROM trainers WHERE login=?").get(login);
+    const user = db.prepare("SELECT * FROM trainers WHERE login=? COLLATE NOCASE").get(login);
     const hash = scryptSync(password, String(user?.salt || random()), 64);
     if (!user || !timingSafeEqual(hash, user.hash as Uint8Array))
       return res.sendStatus(401);
