@@ -10,8 +10,17 @@ import {
   blankDay,
   labels,
   fields,
+  plan as planSchema,
 } from "./model.ts";
-import { exercise, sample, catalog } from "./catalog.ts";
+import {
+  exercise,
+  sample,
+  catalog,
+  allExercises,
+  warmCatalog,
+  activationCatalog,
+  endCatalog,
+} from "./catalog.ts";
 import { Preview } from "./preview";
 import "./style.css";
 type Person = Student & { id: number };
@@ -72,7 +81,8 @@ function App() {
     [pid, open] = useState(0);
   const [view, show] = useState("Piani"),
     [error, warn] = useState(""),
-    [busy, wait] = useState(false);
+    [busy, wait] = useState(false),
+    [notice, notify] = useState("");
   const [person, edit] = useState<Student>({
       name: "",
       birth: "",
@@ -100,12 +110,15 @@ function App() {
     if (dirty && !confirm("Scartare le modifiche non salvate?")) return false;
     mark(false);
     warn("");
+    notify("");
     return true;
   }
   const current = data?.students.find((s) => s.id === sid);
   const plans = data?.plans.filter((p) => p.student === sid) || [];
   const active = plans.find((p) => p.status === "Attivo");
-  const p = pid ? plans.find((p) => p.id === pid) : active;
+  const p = pid
+    ? plans.find((p) => p.id === pid)
+    : active || plans.find((p) => p.status === "Bozza");
   function go(id: number, v = "Piani", plan = 0) {
     if (!leave()) return;
     select(id);
@@ -124,6 +137,7 @@ function App() {
     if (busy) return;
     wait(true);
     warn("");
+    notify("");
     try {
       const result = await api(path, payload);
       if (path === "logout") {
@@ -141,6 +155,9 @@ function App() {
       if (path === "plans") {
         open(result.id);
         show("Piani");
+        notify(
+          payload && "body" in payload ? "Piano salvato." : "Piano aggiornato.",
+        );
       }
       if (path === "measures") change({});
     } catch (e) {
@@ -231,6 +248,11 @@ function App() {
       </nav>
       <main>
         {message}
+        {notice && (!p || view !== "Piani" || p.status === "Archivio") && (
+          <p className="save-notice" role="status">
+            {notice}
+          </p>
+        )}
         <header>
           <div>
             <small>AREA TRAINER / ALLIEVI</small>
@@ -390,7 +412,11 @@ function App() {
                 <Editor
                   key={p.id}
                   initial={p}
-                  mark={mark}
+                  notice={notice}
+                  mark={(v) => {
+                    mark(v);
+                    if (v) notify("");
+                  }}
                   busy={busy}
                   save={(body) =>
                     send("plans", {
@@ -419,31 +445,82 @@ function Editor({
   mark,
   save,
   busy,
+  notice,
 }: {
   initial: Saved;
+  notice: string;
   mark: (v: boolean) => void;
   save: (p: Plan) => void;
   busy: boolean;
 }) {
   const [p, set] = useState<Plan>(initial),
     [i, tab] = useState(0),
-    [q, search] = useState("");
+    [validation, setValidation] = useState("");
   const d = p.days[i],
     locked = initial.status === "Archivio";
   function update(v: Plan) {
     mark(true);
+    setValidation("");
     set(v);
   }
   function day(v: Day) {
     update({ ...p, days: p.days.map((a, j) => (j === i ? v : a)) });
   }
-  function rows(rows: Row[]) {
-    day({ ...d, rows });
+  function saveValidated() {
+    const checked = planSchema.safeParse(p);
+    if (!checked.success) {
+      const issue = checked.error.issues[0];
+      const path = issue.path;
+      if (path[0] === "title") setValidation("Inserisci il titolo del piano.");
+      else if (p.from && p.to && p.from > p.to)
+        setValidation("La data finale non può precedere quella iniziale.");
+      else if (path[0] === "days" && typeof path[1] === "number") {
+        const index = path[1];
+        tab(index);
+        const section =
+          (
+            {
+              warmRows: "Riscaldamento",
+              activationRows: "Attivazione",
+              rows: "Esercizi",
+              endRows: "Addome / finale",
+            } as Record<string, string>
+          )[String(path[2])] || "Dati del giorno";
+        const detail =
+          path[4] === "name"
+            ? "inserisci il nome dell'esercizio oppure rimuovi la riga vuota"
+            : "controlla i campi";
+        setValidation(
+          "Giorno " +
+            (index + 1) +
+            " · " +
+            section +
+            (typeof path[3] === "number" ? " · riga " + (path[3] + 1) : "") +
+            ": " +
+            detail +
+            ".",
+        );
+      } else setValidation("Controlla titolo, date e lunghezza dei campi.");
+      return;
+    }
+    save(checked.data);
   }
-  function move(j: number, n: number) {
-    const a = d.rows.slice();
-    a.splice(n, 0, ...a.splice(j, 1));
-    rows(a);
+  function phase(
+    key: "warmRows" | "activationRows" | "rows" | "endRows",
+    title: string,
+    choices: string[][],
+  ) {
+    return (
+      <ExerciseList
+        key={i + "-" + key}
+        id={key}
+        title={title}
+        rows={d[key] || []}
+        setRows={(value) => day({ ...d, [key]: value })}
+        preferred={choices}
+        locked={locked || busy}
+      />
+    );
   }
   return (
     <>
@@ -464,7 +541,6 @@ function Editor({
             className={i === j ? "primary" : ""}
             onClick={() => {
               tab(j);
-              search("");
             }}
           >
             {a.name || "Giorno " + (j + 1)}
@@ -497,138 +573,218 @@ function Editor({
               Rimuovi giorno
             </button>
           )}
-          <div className="grid">
-            {input(d, "warm", "Riscaldamento", day, "area")}
-            {input(d, "activation", "Attivazione", day, "area")}
-          </div>
-          <h2>Esercizi · {d.rows.length}</h2>
-          {d.rows.map((r, j) => {
-            function change(v: Row) {
-              rows(d.rows.map((a, k) => (k === j ? v : a)));
-            }
-            return (
-              <article
-                key={j}
-                draggable={!locked}
-                onDragStart={(e) =>
-                  e.dataTransfer.setData("application/x-row", String(j))
-                }
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const pos = e.dataTransfer.getData("application/x-row");
-                  if (!locked && pos && d.rows[+pos]) move(+pos, j);
-                }}
-              >
-                <div className="bar">
-                  <small>{String(j + 1).padStart(2, "0")}</small>
-                  <button
-                    aria-label="Sposta su"
-                    disabled={!j}
-                    onClick={() => move(j, j - 1)}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    aria-label="Sposta giù"
-                    disabled={j === d.rows.length - 1}
-                    onClick={() => move(j, j + 1)}
-                  >
-                    ↓
-                  </button>
-                  <button onClick={() => rows(d.rows.filter((a) => a !== r))}>
-                    Rimuovi
-                  </button>
-                </div>
-                <div className="line">
-                  <label>
-                    {" "}
-                    Esercizio / variante
-                    <input
-                      list="choices"
-                      value={r.name}
-                      maxLength={180}
-                      onChange={(e) => {
-                        const x = exercise(e.target.value);
-                        change({
-                          ...r,
-                          name: x.name,
-                          art: x.art,
-                          cue: r.cue === exercise(r.name).cue ? x.cue : r.cue,
-                        });
-                      }}
-                    />
-                  </label>
-                  {(["sets", "load", "rest", "tempo"] as const).map((k) =>
-                    input(r, k, fields[k], change),
-                  )}
-                </div>
-                <div className="grid">
-                  {input(r, "cue", "Istruzione", change)}
-                  {input(r, "notes", "Note", change, "area")}
-                </div>
-              </article>
-            );
-          })}
-          <datalist id="choices">
-            {catalog.map(([name, aliases]) => (
-              <option key={name} value={name}>
-                {aliases}
-              </option>
-            ))}
-          </datalist>
-          {!locked && (
-            <>
-              <label>
-                Cerca per nome, sinonimo o attrezzo
-                <input
-                  value={q}
-                  onChange={(e) => search(e.target.value)}
-                  placeholder="Es. pressa, dumbbell…"
-                />
-              </label>
-              <div className="bar">
-                {q &&
-                  catalog
-                    .filter((a) =>
-                      a.join(" ").toLowerCase().includes(q.toLowerCase()),
-                    )
-                    .map(([name]) => (
-                      <button
-                        key={name}
-                        onClick={() => {
-                          rows([...d.rows, exercise(name)]);
-                          search("");
-                        }}
-                      >
-                        ＋ {name}
-                      </button>
-                    ))}
-                <button
-                  onClick={() => {
-                    rows([...d.rows, exercise(q)]);
-                    search("");
-                  }}
-                >
-                  ＋ Aggiungi a mano
-                </button>
-              </div>
-            </>
+          {phase("warmRows", "Riscaldamento", warmCatalog)}
+          {input(d, "warm", "Note riscaldamento (facoltative)", day, "area")}
+          {phase("activationRows", "Attivazione", activationCatalog)}
+          {input(
+            d,
+            "activation",
+            "Note attivazione (facoltative)",
+            day,
+            "area",
           )}
-          <div className="grid">
-            {input(d, "end", "Addome / finale", day, "area")}
-            {input(d, "notes", "Note del giorno", day, "area")}
-          </div>
+          {phase("rows", "Esercizi", catalog)}
+          {phase("endRows", "Addome / finale", endCatalog)}
+          {input(d, "end", "Note addome / finale (facoltative)", day, "area")}
+          {input(d, "notes", "Note del giorno", day, "area")}
         </section>
       </fieldset>
       {!locked && (
         <footer>
-          <button disabled={busy} className="primary" onClick={() => save(p)}>
+          {notice && (
+            <span className="save-notice" role="status">
+              {notice}
+            </span>
+          )}
+          {validation && (
+            <p role="alert" className="validation-error">
+              {validation}
+            </p>
+          )}
+          <button disabled={busy} className="primary" onClick={saveValidated}>
             Salva piano
           </button>
         </footer>
       )}
     </>
+  );
+}
+function ExerciseList({
+  id,
+  title,
+  rows,
+  setRows,
+  preferred,
+  locked,
+}: {
+  id: string;
+  title: string;
+  rows: Row[];
+  setRows: (r: Row[]) => void;
+  preferred: string[][];
+  locked: boolean;
+}) {
+  const [query, search] = useState("");
+  const q = query.trim();
+  const ordinary = id === "rows";
+  const choices = [
+    ...preferred,
+    ...allExercises.filter(([name]) => !preferred.some(([n]) => n === name)),
+  ];
+  const matches = q
+    ? choices.filter((entry) =>
+        entry.join(" ").toLocaleLowerCase().includes(q.toLocaleLowerCase()),
+      )
+    : ordinary
+      ? []
+      : preferred;
+  function change(index: number, row: Row) {
+    setRows(rows.map((r, j) => (j === index ? row : r)));
+  }
+  function add(name: string) {
+    if (name.trim() && rows.length < 100) {
+      setRows([...rows, exercise(name.trim())]);
+      search("");
+    }
+  }
+  function move(j: number, n: number) {
+    if (j === n || j < 0 || n < 0 || j >= rows.length || n >= rows.length)
+      return;
+    const a = rows.slice();
+    a.splice(n, 0, ...a.splice(j, 1));
+    setRows(a);
+  }
+  return (
+    <div className="exercise-phase" aria-label={title}>
+      <h2>
+        {title} · {rows.length}
+      </h2>
+      {rows.map((r, j) => (
+        <article
+          key={j}
+          draggable={!locked}
+          onDragStart={(e) =>
+            e.dataTransfer.setData(
+              "application/x-row",
+              JSON.stringify({ id, j }),
+            )
+          }
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            try {
+              const from = JSON.parse(
+                e.dataTransfer.getData("application/x-row"),
+              );
+              if (!locked && from.id === id) move(from.j, j);
+            } catch {}
+          }}
+        >
+          <div className="bar">
+            <small>{String(j + 1).padStart(2, "0")}</small>
+            <button
+              aria-label={ordinary ? "Sposta su" : "Sposta su " + title}
+              disabled={!j}
+              onClick={() => move(j, j - 1)}
+            >
+              ↑
+            </button>
+            <button
+              aria-label={ordinary ? "Sposta giù" : "Sposta giù " + title}
+              disabled={j === rows.length - 1}
+              onClick={() => move(j, j + 1)}
+            >
+              ↓
+            </button>
+            <button onClick={() => setRows(rows.filter((_, k) => k !== j))}>
+              Rimuovi
+            </button>
+          </div>
+          <div className="line">
+            <label>
+              {ordinary
+                ? "Esercizio / variante"
+                : "Esercizio " + title.toLowerCase()}
+              <input
+                list={"choices-" + id}
+                value={r.name}
+                maxLength={180}
+                onChange={(e) => {
+                  const x = exercise(e.target.value);
+                  change(j, {
+                    ...r,
+                    name: x.name,
+                    art: x.art,
+                    cue: r.cue === exercise(r.name).cue ? x.cue : r.cue,
+                  });
+                }}
+              />
+            </label>
+            {(["sets", "load", "rest", "tempo"] as const).map((k) =>
+              input(
+                r,
+                k,
+                ordinary ? fields[k] : fields[k] + " · " + title,
+                (v) => change(j, v),
+              ),
+            )}
+          </div>
+          <div className="grid">
+            {input(
+              r,
+              "cue",
+              ordinary ? "Istruzione" : "Istruzione · " + title,
+              (v) => change(j, v),
+            )}
+            {input(
+              r,
+              "notes",
+              ordinary ? "Note" : "Note · " + title,
+              (v) => change(j, v),
+              "area",
+            )}
+          </div>
+        </article>
+      ))}
+      <datalist id={"choices-" + id}>
+        {choices.map(([name, aliases]) => (
+          <option key={name} value={name}>
+            {aliases}
+          </option>
+        ))}
+      </datalist>
+      {!locked && (
+        <>
+          <label>
+            {ordinary
+              ? "Cerca per nome, sinonimo o attrezzo"
+              : "Cerca in " + title.toLowerCase()}
+            <input
+              value={query}
+              onChange={(e) => search(e.target.value)}
+              maxLength={180}
+              placeholder="Cerca nel catalogo…"
+            />
+          </label>
+          <div className="bar">
+            {matches.map(([name]) => (
+              <button
+                key={name}
+                disabled={rows.length >= 100}
+                onClick={() => add(name)}
+              >
+                ＋ {name}
+              </button>
+            ))}
+            <button disabled={!q || rows.length >= 100} onClick={() => add(q)}>
+              {ordinary
+                ? "＋ Aggiungi a mano"
+                : "＋ Aggiungi a mano · " + title}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

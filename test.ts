@@ -140,4 +140,64 @@ test("Sessioni, misure e ciclo del piano", async (t) => {
     await call("plans", { student, id, version: 3, action: "copy" }, 404);
     await call("measures", { student, id: 1, body: m }, 404);
   });
+  await t.test(
+    "Piani storici senza liste delle fasi e salvataggio dei metadati",
+    async () => {
+      const { id: legacyStudent } = await call("students", {
+        body: { name: "Storico", birth: "", schedule: "" },
+      });
+      const old = sample();
+      const oldBody = {
+        ...old,
+        days: old.days.map(({ warmRows, activationRows, endRows, ...d }) => ({
+          ...d,
+          warm: "Nota storica riscaldamento",
+          activation: "Nota storica attivazione",
+          end: "Nota storica finale",
+        })),
+      };
+      const legacy = await call("plans", {
+        student: legacyStudent,
+        body: oldBody,
+      });
+      const first = (await plans()).find((p) => p.id === legacy.id)!;
+      assert.equal(first.days[0].warm, "Nota storica riscaldamento");
+      assert.deepEqual(first.days[0].warmRows, []);
+      const changed = {
+        ...first,
+        days: first.days.map((d, i) =>
+          i
+            ? d
+            : {
+                ...d,
+                warmRows: old.days[0].warmRows,
+                activationRows: old.days[0].activationRows,
+                endRows: old.days[0].endRows,
+              },
+        ),
+      };
+      await call("plans", {
+        id: legacy.id,
+        student: legacyStudent,
+        version: first.version,
+        body: changed,
+      });
+      const saved = (await plans()).find((p) => p.id === legacy.id)!;
+      assert.equal(saved.days[0].warm, "Nota storica riscaldamento");
+      assert.deepEqual(saved.days[0].warmRows, old.days[0].warmRows);
+      assert.deepEqual(
+        saved.days[0].activationRows,
+        old.days[0].activationRows,
+      );
+      assert.deepEqual(saved.days[0].endRows, old.days[0].endRows);
+      const copy = await call("plans", {
+        id: legacy.id,
+        student: legacyStudent,
+        version: saved.version,
+        action: "copy",
+      });
+      const duplicate = (await plans()).find((p) => p.id === copy.id)!;
+      assert.deepEqual(duplicate.days, saved.days);
+    },
+  );
 });

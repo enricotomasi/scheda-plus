@@ -20,6 +20,42 @@ export const catalog = [
   ["Scrollate con manubri", "shrugs dumbbell trapezio"],
   ["Curl cavo basso", "bicipiti cable curl"],
 ];
+// Le voci delle fasi accessorie sono esercizi riutilizzabili, non prescrizioni.
+export const warmCatalog = [
+  ["Mobilità + core stability", "mobilita riscaldamento core"],
+  ["Mobilità articolare", "mobilita spalle anche caviglie"],
+  ["Camminata su tapis roulant", "treadmill camminata cardio"],
+  ["Cyclette", "bike bicicletta cardio"],
+  ["Ellittica", "elliptical cardio"],
+  ["Vogatore", "rowing ergometro cardio"],
+];
+export const activationCatalog = [
+  [
+    "Adductor + Abductor + Lower back",
+    "adduttori abduttori lombari attivazione",
+  ],
+  ["Adductor machine", "adduzione adduttori"],
+  ["Abductor machine", "abduzione abduttori"],
+  ["Lower back machine", "estensioni lombari"],
+  ["Ponte glutei", "glute bridge"],
+  ["Band pull-apart", "elastico spalle scapole"],
+];
+export const endCatalog = [
+  ["Tabata addome", "addominali core finale"],
+  ["Crunch", "addome addominali"],
+  ["Plank", "core stability addome"],
+  ["Side plank", "plank laterale core"],
+  ["Dead bug", "core addome"],
+  ["Reverse crunch", "crunch inverso addome"],
+  ["Defaticamento", "cool down finale"],
+  ["Stretching", "mobilita allungamento finale"],
+];
+export const allExercises = [
+  ...catalog,
+  ...warmCatalog,
+  ...activationCatalog,
+  ...endCatalog,
+];
 export function exercise(name: string) {
   const r = emptyRow(name);
   if (name === "Scrollate con manubri") {
@@ -36,9 +72,14 @@ export function sample(): Plan {
     to: "",
     days: [0, 8].map((start) => ({
       name: "",
-      warm: "Mobilità + core stability",
-      activation: "Adductor + Abductor + Lower back 3×15",
-      end: "Addome: Tabata 4′",
+      warm: "",
+      activation: "",
+      end: "",
+      warmRows: [exercise("Mobilità + core stability")],
+      activationRows: [
+        { ...exercise("Adductor + Abductor + Lower back"), sets: "3×15" },
+      ],
+      endRows: [{ ...exercise("Tabata addome"), sets: "4′" }],
       notes: "",
       rows: catalog.slice(start, start + 8).map(([name], i) => {
         const r = exercise(name);

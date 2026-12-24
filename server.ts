@@ -67,7 +67,9 @@ app.use("/api", (req, res, next) => {
       count = attempts.get(ip) || 0;
     if (count >= 15) return res.sendStatus(429);
     attempts.set(ip, count + 1);
-    const user = db.prepare("SELECT * FROM trainers WHERE login=? COLLATE NOCASE").get(login);
+    const user = db
+      .prepare("SELECT * FROM trainers WHERE login=? COLLATE NOCASE")
+      .get(login);
     const hash = scryptSync(password, String(user?.salt || random()), 64);
     if (!user || !timingSafeEqual(hash, user.hash as Uint8Array))
       return res.sendStatus(401);
@@ -102,13 +104,27 @@ app.use("/api", (req, res, next) => {
   }
   next();
 });
+// I piani storici conservano i testi originali, aggiungendo liste vuote solo in lettura.
+function normalizePlan(value: any) {
+  return {
+    ...value,
+    days: value.days.map((d: any) => ({
+      warmRows: [],
+      activationRows: [],
+      endRows: [],
+      ...d,
+    })),
+  };
+}
 app.get("/api/data", (_, res) => {
   function list(table: string) {
     return db
       .prepare("SELECT * FROM " + table + " WHERE trainer=? ORDER BY id DESC")
       .all(res.locals.trainer)
       .map(({ body, trainer, ...meta }) => ({
-        ...JSON.parse(String(body)),
+        ...(table === "plans"
+          ? normalizePlan(JSON.parse(String(body)))
+          : JSON.parse(String(body))),
         ...meta,
       }));
   }

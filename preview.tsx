@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { type Saved, fields } from "./model.ts";
+import { type Saved, type Row, fields } from "./model.ts";
 export function Preview({
   person,
   plan,
@@ -36,35 +36,45 @@ export function Preview({
         );
     }
     add("Piano", plan.notes);
+    function addExercises(title: string, rows: Row[], numbered = false) {
+      rows.forEach((r, j) =>
+        blocks.push(
+          <>
+            {!j && <h3>{title}</h3>}
+            {!mini && r.art && (
+              <img src={"/" + r.art + ".svg"} alt="Scrollate" />
+            )}
+            <b>
+              {numbered ? j + 1 + ". " : ""}
+              {r.name}
+            </b>{" "}
+            {r.sets}
+            {(["load", "rest", "tempo", "cue", "notes"] as const).map(
+              (k) =>
+                r[k] && (
+                  <span key={k}>
+                    {" "}
+                    · {fields[k]} {r[k]}
+                  </span>
+                ),
+            )}
+            {!mini && r.art && (
+              <div className="credit">
+                Disegno originale Scheda Plus · /{r.art}.svg · CC0 1.0 ·
+                invariato
+              </div>
+            )}
+          </>,
+        ),
+      );
+    }
     add("Riscaldamento", d.warm);
+    addExercises("Riscaldamento", d.warmRows || []);
     add("Attivazione", d.activation);
-    d.rows.forEach((r, j) =>
-      blocks.push(
-        <>
-          {!j && <h3>Esercizi</h3>}
-          {!mini && r.art && <img src={"/" + r.art + ".svg"} alt="Scrollate" />}
-          <b>
-            {j + 1}. {r.name}
-          </b>{" "}
-          {r.sets}
-          {(["load", "rest", "tempo", "cue", "notes"] as const).map(
-            (k) =>
-              r[k] && (
-                <span key={k}>
-                  {" "}
-                  · {fields[k]} {r[k]}
-                </span>
-              ),
-          )}
-          {!mini && r.art && (
-            <div className="credit">
-              Disegno originale Scheda Plus · /{r.art}.svg · CC0 1.0 · invariato
-            </div>
-          )}
-        </>,
-      ),
-    );
+    addExercises("Attivazione", d.activationRows || []);
+    addExercises("Esercizi", d.rows, true);
     add("Addome / finale", d.end);
+    addExercises("Addome / finale", d.endRows || []);
     add("Note", d.notes);
     return {
       head,

@@ -332,3 +332,19 @@ aside {
     left: 0;
   }
 }
+.exercise-phase {
+  border-top: 1px solid #d5ded8;
+  margin-top: 20px;
+  padding-top: 10px;
+}
+.validation-error {
+  margin: 0 0 8px;
+  color: #73301c;
+  font-weight: 600;
+}
+.save-notice {
+  background: #e4f2dc;
+  border: 1px solid #9db993;
+  padding: 8px 12px;
+  border-radius: 8px;
+}

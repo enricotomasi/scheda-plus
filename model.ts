@@ -52,7 +52,10 @@ const day = z.object({
   name: short,
   warm: note,
   activation: note,
+  warmRows: z.array(row).max(100).default([]),
+  activationRows: z.array(row).max(100).default([]),
   rows: z.array(row).max(100),
+  endRows: z.array(row).max(100).default([]),
   end: note,
   notes: note,
 });
@@ -84,7 +87,10 @@ export const blankDay = (): Day => ({
   activation: "",
   end: "",
   notes: "",
+  warmRows: [],
+  activationRows: [],
   rows: [],
+  endRows: [],
 });
 export const emptyRow = (name = ""): Row => ({
   name,
