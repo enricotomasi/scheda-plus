@@ -18,7 +18,19 @@ test("Sessioni, misure e ciclo del piano", async (t) => {
     DATA_DIR: dir,
     PORT: "31876",
   };
-  const password = randomUUID();
+  const password = randomUUID().slice(0, 8);
+  const longPassword = randomUUID();
+  assert.throws(() =>
+    execFileSync(process.execPath, ["server.ts", "--trainer", "corto"], {
+      env,
+      input: password.slice(0, 7),
+      stdio: ["pipe", "pipe", "pipe"],
+    }),
+  );
+  execFileSync(process.execPath, ["server.ts", "--trainer", "lungo"], {
+    env,
+    input: longPassword,
+  });
   for (const login of ["uno", "due"])
     execFileSync(process.execPath, ["server.ts", "--trainer", login], {
       env,
@@ -55,6 +67,7 @@ test("Sessioni, misure e ciclo del piano", async (t) => {
     await call("measures", {}, 401);
     await call("login", { login: "uno", password: "errata" }, 401);
   });
+  await call("login", { login: "lungo", password: longPassword });
   await call("login", { login: "uNo", password });
   const { id: student } = await call("students", {
     body: { name: "Prova", birth: "", schedule: "Lun" },

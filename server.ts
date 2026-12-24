@@ -38,8 +38,8 @@ if (process.argv[2] === "--trainer") {
   const login = process.argv[3],
     password = readFileSync(0, "utf8").trimEnd(),
     salt = random();
-  if (!login || password.length < 12)
-    throw Error("Indicare utente e password di almeno 12 caratteri");
+  if (!login || password.length < 8)
+    throw Error("Indicare utente e password di almeno 8 caratteri");
   db.prepare("INSERT INTO trainers(login,salt,hash) VALUES(?,?,?)").run(
     login,
     salt,

@@ -10,7 +10,7 @@ Usare Node 24 aggiornato e Bash nella radice del progetto. Il server serve la bu
 npm ci
 npm run migrate
 npm run build
-read -rs -p "Password trainer (almeno 12 caratteri): " pass
+read -rs -p "Password trainer (almeno 8 caratteri): " pass
 printf '%s' "$pass" | node server.ts --trainer trainer
 unset pass
 npm start
@@ -62,7 +62,7 @@ Impostare DATA_DIR prima del comando (per il default usare `export DATA_DIR="$PW
 ```bash
 docker build -t scheda-plus .
 docker volume create scheda-dati
-read -rs -p "Password trainer: " pass
+read -rs -p "Password trainer (almeno 8 caratteri): " pass
 printf '%s' "$pass" | docker run --rm -i -v scheda-dati:/data scheda-plus node server.ts --trainer trainer
 unset pass
 docker run --rm -p 127.0.0.1:3000:3000 -v scheda-dati:/data scheda-plus
