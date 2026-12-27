@@ -1,4 +1,5 @@
 import { emptyRow, type Plan } from "./model.ts";
+import { artworkIdFor } from "./artwork.ts";
 export const catalog = [
   ["Hack Squat Machine", "accosciata macchina quadricipiti spinta"],
   [
@@ -58,8 +59,8 @@ export const allExercises = [
 ];
 export function exercise(name: string) {
   const r = emptyRow(name);
+  r.art = artworkIdFor(name);
   if (name === "Scrollate con manubri") {
-    r.art = "shrug-v1";
     r.cue = "Solleva le spalle senza ruotarle.";
   }
   return r;

@@ -22,6 +22,7 @@ import {
   endCatalog,
 } from "./catalog.ts";
 import { Preview } from "./preview";
+import { ExerciseArtwork } from "./artwork-view.tsx";
 import "./style.css";
 type Person = Student & { id: number };
 type RecordM = Measure & { id: number; student: number };
@@ -902,6 +903,7 @@ function ExerciseList({
               Rimuovi
             </button>
           </div>
+          <ExerciseArtwork id={r.art} name={r.name} />
           <div className="line">
             <label>
               {ordinary

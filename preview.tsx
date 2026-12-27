@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { type Saved, type Row, fields } from "./model.ts";
+import { artworkById } from "./artwork.ts";
+import { ArtworkCredit } from "./artwork-view.tsx";
 export function Preview({
   person,
   plan,
@@ -16,6 +18,20 @@ export function Preview({
   const [pages, split] = useState<ReactNode[]>([]);
   const [oversize, flag] = useState(false);
   const [fits, allow] = useState(true);
+  const [printing, setPrinting] = useState(false);
+  const [printError, setPrintError] = useState("");
+  async function printSheets() {
+    setPrintError("");
+    setPrinting(true);
+    try {
+      const images = Array.from(document.querySelectorAll<HTMLImageElement>(".sheet img"));
+      await Promise.all(images.map((img) => img.decode()));
+      if (images.some((img) => !img.naturalWidth)) throw Error("image");
+      window.print();
+    } catch {
+      setPrintError("Non è stato possibile caricare tutte le illustrazioni. Riprova.");
+    } finally { setPrinting(false); }
+  }
   const days = plan.days.map((d, i) => {
     const head = (
       <div className="heading">
@@ -37,13 +53,12 @@ export function Preview({
     }
     add("Piano", plan.notes);
     function addExercises(title: string, rows: Row[], numbered = false) {
-      rows.forEach((r, j) =>
+      rows.forEach((r, j) => {
+        const art = !mini ? artworkById(r.art) : undefined;
         blocks.push(
           <>
             {!j && <h3>{title}</h3>}
-            {!mini && r.art && (
-              <img src={"/" + r.art + ".svg"} alt="Scrollate" />
-            )}
+            {art && <img className="print-art" src={art.src} alt={"Illustrazione: "+r.name} width="134" height="60" />}
             <b>
               {numbered ? j + 1 + ". " : ""}
               {r.name}
@@ -58,15 +73,10 @@ export function Preview({
                   </span>
                 ),
             )}
-            {!mini && r.art && (
-              <div className="credit">
-                Disegno originale Scheda Plus · /{r.art}.svg · CC0 1.0 ·
-                invariato
-              </div>
-            )}
+            {art && <div className="credit"><ArtworkCredit art={art}/></div>}
           </>,
-        ),
-      );
+        );
+      });
     }
     add("Riscaldamento", d.warm);
     addExercises("Riscaldamento", d.warmRows || []);
@@ -148,11 +158,12 @@ export function Preview({
         )}
         <button
           className="primary"
-          disabled={oversize || pages.length === 0}
-          onClick={() => window.print()}
+          disabled={printing || oversize || pages.length === 0}
+          onClick={printSheets}
         >
           Stampa / Salva PDF
         </button>
+        {printError && <p role="alert">{printError}</p>}
         {mini && !fits && "Giorno su più pagine: usa Mini A5."}
       </div>
       <div className="probe" ref={probe}>

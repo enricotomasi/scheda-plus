@@ -265,13 +265,39 @@ aside {
   display: flow-root;
   break-inside: avoid;
 }
-.block img {
-  height: 55px;
-  width: 55px;
+.block img.print-art {
+  height: 60px;
+  width: 134px;
   float: right;
+  object-fit: contain;
+  margin-left: 12px;
 }
 .credit {
-  font-size: 8pt;
+  font-size: 7.5pt;
+  line-height: 1.2;
+}
+.art-credit a {
+  color: inherit;
+  text-decoration: underline;
+}
+.exercise-illustration {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 4px 0 8px;
+}
+.exercise-illustration img {
+  width: 190px;
+  height: 90px;
+  object-fit: contain;
+  background: white;
+  border: 1px solid #d5ded8;
+  border-radius: 6px;
+}
+.exercise-illustration figcaption {
+  font-size: 11px;
+  max-width: 24rem;
 }
 .mini .paper {
   font:

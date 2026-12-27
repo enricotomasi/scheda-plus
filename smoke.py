@@ -98,7 +98,15 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         for fmt,count,width in [("A4",2,595),("Mini",2,420),("Doppia",1,842)]:
             if fmt!="A4":
                 click("Mini A5" if fmt=="Mini" else "Mini doppia")
+            if fmt=="A4":
+                images=p.locator(".sheet img.print-art")
+                assert images.count()==16
+                assert images.evaluate_all("(imgs) => Promise.all(imgs.map(async img => {await img.decode(); return img.naturalWidth > 0 && !!img.alt})).then(x => x.every(Boolean))")
+            else:
+                assert p.locator(".sheet img.print-art").count()==0
             pages=pdf(fmt,count,width)
+            if fmt=="A4":
+                assert "CC BY-SA 4.0" in " ".join(pages)
             assert "Hack Squat Machine" in pages[0] and "Curl cavo basso" in pages[-1]
             assert "Plank" not in "".join(pages)
         click("← Torna al piano")
@@ -152,8 +160,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         assert warm.get_by_label("Serie × rip. · Riscaldamento").input_value()=="8 min"
         assert activation.get_by_label("Serie × rip. · Attivazione").input_value()=="2×12"
         assert finale.get_by_label("Serie × rip. · Finale").input_value()=="30 s"
+        assert p.locator(".exercise-illustration img").count()==4
         click("Stampa scheda")
         p.locator(".sheet").first.wait_for()
+        assert p.locator(".sheet img.print-art").count()==4
         p.pdf(path=out/"quattro-fasi.pdf",prefer_css_page_size=True)
         with fitz.open(out/"quattro-fasi.pdf") as doc:
             content=" ".join(page.get_text() for page in doc)

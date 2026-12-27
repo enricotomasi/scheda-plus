@@ -7,7 +7,7 @@ import {
   createHash,
 } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
-import { student, plan, measure } from "./model.ts";
+import { student, plan, measure, hydrateArtwork, type Plan } from "./model.ts";
 process.umask(0o077);
 const dir = process.env.DATA_DIR || "data";
 mkdirSync(dir, { recursive: true });
@@ -106,7 +106,7 @@ app.use("/api", (req, res, next) => {
   next();
 });
 // I piani storici conservano i testi originali, aggiungendo liste vuote solo in lettura.
-function normalizePlan(value: any) {
+function normalizePlan(value: any): Plan {
   return {
     ...value,
     days: value.days.map((d: any) => ({
@@ -117,6 +117,10 @@ function normalizePlan(value: any) {
     })),
   };
 }
+function readPlanBody(body: string, withMissingArtwork: boolean): Plan {
+  const normalized = normalizePlan(JSON.parse(body));
+  return withMissingArtwork ? hydrateArtwork(normalized) : normalized;
+}
 app.get("/api/data", (_, res) => {
   function list(table: string) {
     return db
@@ -124,7 +128,7 @@ app.get("/api/data", (_, res) => {
       .all(res.locals.trainer)
       .map(({ body, trainer, ...meta }) => ({
         ...(table === "plans"
-          ? normalizePlan(JSON.parse(String(body)))
+          ? readPlanBody(String(body), meta.status !== "Archivio")
           : JSON.parse(String(body))),
         ...meta,
       }));
@@ -179,7 +183,7 @@ app.post("/api/:kind", (req, res) => {
       if (!p) return 404;
       if (version !== p.version) return 409;
       if (action === "copy") {
-        const copy = { ...JSON.parse(String(p.body)), from: "", to: "" };
+        const copy = { ...readPlanBody(String(p.body), true), from: "", to: "" };
         return {
           id: db
             .prepare("INSERT INTO plans(student,trainer,body) VALUES(?,?,?)")
@@ -190,16 +194,21 @@ app.post("/api/:kind", (req, res) => {
       if (action) {
         const now = new Date().toISOString();
         if (action === "activate" && p.status === "Bozza") {
+          const activePlans = db
+            .prepare("SELECT id,body FROM plans WHERE student=? AND trainer=? AND status='Attivo'")
+            .all(s, t);
+          for (const activePlan of activePlans) {
+            db.prepare(
+              "UPDATE plans SET status='Archivio',archived=?,body=?,version=version+1 WHERE student=? AND trainer=? AND id=?",
+            ).run(now, JSON.stringify(readPlanBody(String(activePlan.body), true)), s, t, activePlan.id);
+          }
           db.prepare(
-            "UPDATE plans SET status='Archivio',archived=?,version=version+1 WHERE student=? AND trainer=? AND status='Attivo'",
-          ).run(now, s, t);
-          db.prepare(
-            "UPDATE plans SET status='Attivo',activated=?,version=version+1 WHERE id=? AND trainer=?",
-          ).run(now, id, t);
+            "UPDATE plans SET status='Attivo',activated=?,body=?,version=version+1 WHERE id=? AND trainer=?",
+          ).run(now, JSON.stringify(readPlanBody(String(p.body), true)), id, t);
         } else if (action === "archive" && p.status === "Attivo") {
           db.prepare(
-            "UPDATE plans SET status='Archivio',archived=?,version=version+1 WHERE id=? AND trainer=?",
-          ).run(now, id, t);
+            "UPDATE plans SET status='Archivio',archived=?,body=?,version=version+1 WHERE id=? AND trainer=?",
+          ).run(now, JSON.stringify(readPlanBody(String(p.body), true)), id, t);
         } else return 409;
         return { id };
       }
@@ -208,7 +217,7 @@ app.post("/api/:kind", (req, res) => {
       kind === "students" ? student : kind === "plans" ? plan : measure
     ).safeParse(body);
     if (!parsed.success) return 400;
-    const json = JSON.stringify(parsed.data);
+    const json = JSON.stringify(kind === "plans" ? hydrateArtwork(parsed.data as Plan) : parsed.data);
     const linked = kind !== "students";
     if (id) {
       const update = db

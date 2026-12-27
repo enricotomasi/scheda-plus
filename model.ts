@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { artworkById, artworkIdFor } from "./artwork.ts";
 const short = z.string().max(180),
   name = short.refine((v) => !!v.trim()),
   note = z.string().max(1400);
@@ -46,7 +47,7 @@ const row = z.object({
   tempo: short,
   cue: short,
   notes: note,
-  art: z.enum(["", "shrug-v1"]),
+  art: z.string().refine((id) => !id || !!artworkById(id)),
 });
 const day = z.object({
   name: short,
@@ -102,3 +103,22 @@ export const emptyRow = (name = ""): Row => ({
   notes: "",
   art: "",
 });
+
+// Una versione salvata rimane immutabile. Per i piani ancora in uso,
+// completa soltanto i riferimenti mancanti associati a una variante esatta.
+export function hydrateArtwork(p: Plan): Plan {
+  const withArtwork = (r: Row): Row => ({
+    ...r,
+    art: r.art || artworkIdFor(r.name),
+  });
+  return {
+    ...p,
+    days: p.days.map((d) => ({
+      ...d,
+      warmRows: (d.warmRows || []).map(withArtwork),
+      activationRows: (d.activationRows || []).map(withArtwork),
+      rows: d.rows.map(withArtwork),
+      endRows: (d.endRows || []).map(withArtwork),
+    })),
+  };
+}

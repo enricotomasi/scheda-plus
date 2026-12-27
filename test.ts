@@ -7,8 +7,23 @@ import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sample, catalog } from "./catalog.ts";
+import { sample, catalog, allExercises, exercise } from "./catalog.ts";
+import { artworks, artworkById, artworkIdFor } from "./artwork.ts";
 import { labels, type Saved } from "./model.ts";
+
+test("Illustrazioni: varianti esatte, risorse locali e crediti", () => {
+  assert.ok(catalog.every(([name]) => artworkIdFor(name)));
+  assert.equal(allExercises.filter(([name]) => artworkIdFor(name)).length, 30);
+  assert.equal(artworkIdFor("  HACK  SQUAT MACHINE "), "hack-squat-ev1");
+  assert.equal(artworkIdFor("Hack Squat Machine variante"), "");
+  assert.equal(artworkIdFor("Mobilità articolare"), "");
+  assert.equal(artworkById("__proto__"), undefined);
+  for (const [id, art] of Object.entries(artworks)) {
+    assert.ok(readFileSync("public" + art.src).length > 100, id);
+    assert.ok(art.author && art.licenseUrl && art.sourceUrl && art.changes, id);
+    assert.ok(readFileSync("public/artwork/credits.html","utf8").includes(id), id);
+  }
+});
 
 test("Sessioni, misure e ciclo del piano", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "scheda-"));
@@ -240,6 +255,29 @@ test("Sessioni, misure e ciclo del piano", async (t) => {
       assert.deepEqual(duplicate.days, saved.days);
     },
   );
+  await t.test("Illustrazioni mancanti nei piani in uso e archivio immutabile", async () => {
+    await call("login", { login: "uno", password });
+    const {id: artStudent} = await call("students", {body:{name:"Illustrazioni",birth:"",schedule:""}});
+    const old = sample();
+    old.days[0].rows[0] = {...exercise("Hack Squat Machine"),art:""};
+    const d = new DatabaseSync(join(dir,"scheda.sqlite"));
+    const trainer = d.prepare("SELECT trainer FROM students WHERE id=?").get(artStudent)!.trainer as number;
+    const insert = d.prepare("INSERT INTO plans(student,trainer,body,status) VALUES(?,?,?,?)");
+    const archived = Number(insert.run(artStudent,trainer,JSON.stringify(old),"Archivio").lastInsertRowid);
+    const active = Number(insert.run(artStudent,trainer,JSON.stringify(old),"Attivo").lastInsertRowid);
+    d.close();
+    const get = async (id:number) => (await plans()).find(p=>p.id===id)!;
+    assert.equal((await get(archived)).days[0].rows[0].art,"");
+    assert.equal((await get(active)).days[0].rows[0].art,"hack-squat-ev1");
+    const duplicate = await call("plans",{student:artStudent,id:archived,version:1,action:"copy"});
+    assert.equal((await get(duplicate.id)).days[0].rows[0].art,"hack-squat-ev1");
+    await call("plans",{student:artStudent,id:active,version:1,action:"archive"});
+    assert.equal((await get(active)).days[0].rows[0].art,"hack-squat-ev1");
+    old.days[0].rows[0].art="../untrusted";
+    await call("plans",{student:artStudent,body:old},400);
+    await call("students", {id:artStudent,action:"delete"});
+    await call("login",{login:"due",password});
+  });
   await t.test(
     "Eliminazione definitiva e isolata di allievo, piani e misure",
     async () => {

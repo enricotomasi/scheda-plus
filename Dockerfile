@@ -9,7 +9,7 @@ WORKDIR /app
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/dist dist
 COPY migrations migrations
-COPY server.ts model.ts package.json ./
+COPY server.ts model.ts artwork.ts package.json ./
 RUN chmod -R a+rX /app && mkdir /data && chown node:node /data
 ENV HOST=0.0.0.0 NODE_ENV=production DATA_DIR=/data
 USER node
