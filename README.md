@@ -22,10 +22,10 @@ Configurare tramite ambiente del processo. HOST vale 127.0.0.1, PORT 3000 e DATA
 
 ## Primo piano
 
-1. Creare un allievo fittizio. In Profilo si registrano le misure datate, separate dalla stampa.
+1. Dalla schermata Allievi cercare o creare un allievo. Modifica apre l’anagrafica per correggere nome, data di nascita e giorni. In Profilo si registrano le misure datate, separate dalla stampa. Elimina chiede conferma e rimuove soltanto l’allievo selezionato con i suoi piani e le sue misure.
 2. Scegliere Piano di esempio o Nuovo piano. Usare i pulsanti Giorno per aggiungere giorni, le frecce o il trascinamento per ordinare gli esercizi. Cercare anche per attrezzo o sinonimo. Per un esercizio libero scrivere il nome e scegliere Aggiungi a mano.
 3. Salvare esplicitamente prima di attivare, duplicare o stampare. L'attivazione archivia il precedente piano attivo. I carichi restano modificabili sull'attivo. L'archivio permette stampa e duplicazione in bozza.
-4. In Anteprima / Stampa scegliere A4 illustrata, Mini A5 o Mini doppia su A4 orizzontale. In Chromium scegliere Salva come PDF, scala 100%, margini nessuno e intestazioni del browser disattivate. Se un giorno richiede più pagine la doppia torna ad A5. Se un singolo riquadro supera il foglio, abbreviare il testo o cambiare formato.
+4. Con Stampa scheda scegliere A4 illustrata, Mini A5 o Mini doppia su A4 orizzontale. In Chromium scegliere Salva come PDF, scala 100%, margini nessuno e intestazioni del browser disattivate. Se un giorno richiede più pagine la doppia torna ad A5. Se un singolo riquadro supera il foglio, abbreviare il testo o cambiare formato.
 
 Il disegno originale delle scrollate con manubri (Scheda Plus, CC0 1.0, invariato) è in public/shrug-v1.svg. Conservare file e attribuzione di ogni versione, aggiungere un nuovo identificativo per le revisioni. Le altre varianti sono testuali. Nessuna risorsa remota è necessaria alla stampa.
 
@@ -41,7 +41,7 @@ Il test API crea due trainer temporanei. Il test browser richiede Python con pla
 
 ## Migrazioni, backup e ripristino
 
-La migrazione migrations/001.sql viene applicata in transazione anche all'avvio, con versione in PRAGMA user_version. Prima di ogni aggiornamento creare una copia coerente con la CLI sqlite3 o con il modulo Python standard. Esempio con percorso assoluto nuovo, su supporto protetto.
+Le migrazioni nella cartella migrations vengono applicate in transazione anche all'avvio, con versione in PRAGMA user_version. Prima di ogni aggiornamento creare una copia coerente con la CLI sqlite3 o con il modulo Python standard. Esempio con percorso assoluto nuovo, su supporto protetto.
 
 ```bash
 umask 077

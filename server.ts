@@ -30,6 +30,7 @@ atomic(() => {
   const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
   if (version < 1) db.exec(readFileSync("migrations/001.sql", "utf8"));
   if (version < 2) db.exec(readFileSync("migrations/002.sql", "utf8"));
+  if (version < 3) db.exec(readFileSync("migrations/003.sql", "utf8"));
 });
 const random = () => randomBytes(32).toString("hex");
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -146,6 +147,23 @@ app.post("/api/:kind", (req, res) => {
   )
     return res.sendStatus(400);
   const result = atomic(() => {
+    if (kind === "students" && action !== undefined) {
+      if (action !== "delete" || !id) return 400;
+      if (
+        !db
+          .prepare("SELECT id FROM students WHERE id=? AND trainer=?")
+          .get(id, t)
+      )
+        return 404;
+      // Rimuovi soltanto i dati dell'allievo selezionato e del trainer autenticato.
+      db.prepare("DELETE FROM measures WHERE student=? AND trainer=?").run(
+        id,
+        t,
+      );
+      db.prepare("DELETE FROM plans WHERE student=? AND trainer=?").run(id, t);
+      db.prepare("DELETE FROM students WHERE id=? AND trainer=?").run(id, t);
+      return { id };
+    }
     if (
       kind !== "students" &&
       (!s ||
@@ -204,6 +222,21 @@ app.post("/api/:kind", (req, res) => {
         )
         .run(json, id, t, ...(linked ? [s] : []));
       return update.changes ? { id } : 404;
+    }
+    if (kind === "students") {
+      // Non riutilizzare ID di allievi eliminati, neppure dopo un rollback
+      // temporaneo alla versione precedente dell'applicazione.
+      const next = db
+        .prepare(
+          "UPDATE student_sequence SET last=MAX(last, (SELECT COALESCE(MAX(id),0) FROM students))+1 WHERE id=1 RETURNING last",
+        )
+        .get()!.last;
+      db.prepare("INSERT INTO students(id,trainer,body) VALUES(?,?,?)").run(
+        next,
+        t,
+        json,
+      );
+      return { id: next };
     }
     return {
       id: db

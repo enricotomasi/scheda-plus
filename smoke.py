@@ -39,9 +39,26 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         field("Utente").fill("prova")
         field("Password").fill(password)
         click("Accedi →")
+        p.get_by_role("heading", name="Anagrafica allievi").wait_for()
+        click("＋ Nuovo allievo")
         field("Nome o pseudonimo").fill("Luna")
         click("Salva allievo")
-        click("Profilo")
+        click("Allievi (1)")
+        field("Cerca allievi").fill("inesistente")
+        p.get_by_text("Nessun allievo trovato", exact=False).wait_for()
+        field("Cerca allievi").fill("luna")
+        p.get_by_role("button", name="Modifica Luna", exact=True).click()
+        assert field("Nome o pseudonimo").input_value()=="Luna"
+        field("Nome o pseudonimo").fill("Luna Corretta")
+        field("Data di nascita").fill("1990-04-15")
+        click("Salva allievo")
+        p.get_by_text("Anagrafica salvata.").wait_for()
+        click("Allievi (1)")
+        field("Cerca allievi").fill("15/04/1990")
+        p.get_by_text("Nascita: 15/04/1990").wait_for()
+        p.get_by_role("button", name="Modifica Luna Corretta", exact=True).click()
+        assert field("Nome o pseudonimo").input_value()=="Luna Corretta"
+        assert field("Data di nascita").input_value()=="1990-04-15"
         field("Data").fill("2026-03-20")
         field("Peso (kg)").fill("65")
         click("Salva misura")
@@ -62,6 +79,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         click("Attiva piano")
         p.get_by_role("button",name="Archivia",exact=True).wait_for()
         field("Carico").fill("15 kg")
+        click("Stampa scheda")
+        p.get_by_role("alert").filter(has_text="Salva il piano prima di stampare").wait_for()
         save()
         p.reload()
         p.get_by_role("button",name="Archivia",exact=True).wait_for()
@@ -70,7 +89,12 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         click("Archivio")
         p.locator("section .link").click()
         assert field("Esercizio / variante").is_disabled()
-        click("Anteprima / Stampa")
+        click("Stampa scheda")
+        p.set_viewport_size({"width":375,"height":812})
+        p.get_by_role("button",name="Stampa / Salva PDF",exact=True).wait_for()
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert p.get_by_role("button",name="Stampa / Salva PDF",exact=True).is_visible()
+        p.set_viewport_size({"width":1366,"height":900})
         for fmt,count,width in [("A4",2,595),("Mini",2,420),("Doppia",1,842)]:
             if fmt!="A4":
                 click("Mini A5" if fmt=="Mini" else "Mini doppia")
@@ -86,7 +110,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         click("Giorno 1")
         p.get_by_label("Note",exact=True).nth(7).fill("INIZIO "+"ripetizione lenta\n"*32+"FINE")
         save()
-        click("Anteprima / Stampa")
+        click("Stampa scheda")
         for fmt,width in [("A4",595),("Mini",420)]:
             if fmt=="Mini":
                 click("Mini A5")
@@ -111,9 +135,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         assert main.get_by_role("button",name="＋ Aggiungi a mano",exact=True).is_disabled()
         field("Cerca per nome, sinonimo o attrezzo").fill("hack")
         main.get_by_role("button",name="＋ Hack Squat Machine",exact=True).click()
-        finale = p.locator('[aria-label="Addome / finale"]')
+        finale = p.locator('[aria-label="Finale"]')
         finale.get_by_role("button",name="＋ Plank",exact=True).click()
-        finale.get_by_label("Serie × rip. · Addome / finale").fill("30 s")
+        finale.get_by_label("Serie × rip. · Finale").fill("30 s")
         main.get_by_label("Esercizio / variante").fill("")
         click("Salva piano")
         assert "inserisci il nome" in p.get_by_role("alert").inner_text()
@@ -127,14 +151,26 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         assert field("Carico").input_value()=="20 kg"
         assert warm.get_by_label("Serie × rip. · Riscaldamento").input_value()=="8 min"
         assert activation.get_by_label("Serie × rip. · Attivazione").input_value()=="2×12"
-        assert finale.get_by_label("Serie × rip. · Addome / finale").input_value()=="30 s"
-        click("Anteprima / Stampa")
+        assert finale.get_by_label("Serie × rip. · Finale").input_value()=="30 s"
+        click("Stampa scheda")
         p.locator(".sheet").first.wait_for()
         p.pdf(path=out/"quattro-fasi.pdf",prefer_css_page_size=True)
         with fitz.open(out/"quattro-fasi.pdf") as doc:
             content=" ".join(page.get_text() for page in doc)
-            assert all(x in content for x in ["Cyclette","Ponte glutei","Hack Squat Machine","Plank","8 min","30 s"])
-        print("Quattro fasi, validazione, doppio salvataggio, ripristino bozza e PDF: OK")
+            assert all(x in content for x in ["Cyclette","Ponte glutei","Hack Squat Machine","Plank","8 min","30 s","Finale"])
+            assert "Addome / finale" not in content
+        click("← Torna al piano")
+        click("Allievi (2)")
+        field("Cerca allievi").fill("Test fasi")
+        p.once("dialog", lambda d: d.dismiss())
+        p.get_by_role("button", name="Elimina Test fasi", exact=True).click()
+        assert p.get_by_role("button", name="Elimina Test fasi", exact=True).is_visible()
+        p.once("dialog", lambda d: d.accept())
+        p.get_by_role("button", name="Elimina Test fasi", exact=True).click()
+        p.get_by_text("Allievo eliminato.").wait_for()
+        p.get_by_role("button", name="Modifica Luna Corretta", exact=True).wait_for()
+        assert p.get_by_role("button", name="Elimina Test fasi", exact=True).count()==0
+        print("Anagrafica, ricerca, cancellazione, quattro fasi, salvataggio e PDF: OK")
         browser.close()
     finally:
         server.terminate()
