@@ -79,7 +79,8 @@ function App() {
   const [data, refresh] = useState<Data>(),
     [sid, select] = useState(0),
     [pid, open] = useState(0);
-  const [view, show] = useState("Piani"),
+  const [view, show] = useState("Allievi"),
+    [query, searchStudents] = useState(""),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
     [notice, notify] = useState("");
@@ -95,7 +96,15 @@ function App() {
     api("data")
       .then((d) => {
         refresh(d);
-        select(d.students[0]?.id);
+        const selected = d.students.find(
+          (a: Person) =>
+            a.id === Number(sessionStorage.getItem("scheda:student")),
+        );
+        if (selected) {
+          select(selected.id);
+          edit(selected);
+          show("Piani");
+        }
       })
       .catch(() => {});
   }, []);
@@ -114,6 +123,11 @@ function App() {
     return true;
   }
   const current = data?.students.find((s) => s.id === sid);
+  function choose(id: number) {
+    select(id);
+    if (id) sessionStorage.setItem("scheda:student", String(id));
+    else sessionStorage.removeItem("scheda:student");
+  }
   const plans = data?.plans.filter((p) => p.student === sid) || [];
   const active = plans.find((p) => p.status === "Attivo");
   const p = pid
@@ -121,7 +135,7 @@ function App() {
     : active || plans.find((p) => p.status === "Bozza");
   function go(id: number, v = "Piani", plan = 0) {
     if (!leave()) return;
-    select(id);
+    choose(id);
     show(v);
     open(plan);
     change({});
@@ -141,16 +155,38 @@ function App() {
     try {
       const result = await api(path, payload);
       if (path === "logout") {
+        sessionStorage.removeItem("scheda:student");
         location.reload();
         return;
       }
       const d: Data = await api("data");
       refresh(d);
       mark(false);
-      if (path === "login") select(d.students[0]?.id);
+      if (path === "login") {
+        choose(0);
+        show("Allievi");
+        open(0);
+        searchStudents("");
+      }
       if (path === "students") {
-        select(result.id);
-        if (!sid) show("Piani");
+        if ("action" in payload && payload.action === "delete") {
+          choose(0);
+          show("Allievi");
+          open(0);
+          change({});
+          searchStudents("");
+          edit({ name: "", birth: "", schedule: "" });
+          notify("Allievo eliminato.");
+        } else {
+          choose(result.id);
+          const saved = d.students.find((a) => a.id === result.id);
+          if (saved) edit(saved);
+          if (!sid) {
+            open(0);
+            show("Piani");
+          }
+          notify("Anagrafica salvata.");
+        }
       }
       if (path === "plans") {
         open(result.id);
@@ -214,6 +250,47 @@ function App() {
     );
   const create = (body: Plan) =>
     leave() && send("plans", { student: sid, body });
+  function removeStudent(a: Person) {
+    const nPlans = data?.plans.filter((p) => p.student === a.id).length || 0;
+    const nMeasures =
+      data?.measures.filter((m) => m.student === a.id).length || 0;
+    if (busy) return;
+    if (
+      confirm(
+        `Eliminare definitivamente "${a.name}"? Verranno cancellati anche ${nPlans} piani e ${nMeasures} rilevazioni. L'operazione non si può annullare.`,
+      ) &&
+      leave()
+    ) {
+      send("students", { id: a.id, action: "delete" });
+    }
+  }
+  function openPrint(plan?: Saved) {
+    if (!plan) return;
+    if (dirty) {
+      warn("Salva il piano prima di stampare.");
+      return;
+    }
+    open(plan.id);
+    show("Piani");
+    preview(true);
+  }
+  const normalized = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .toLocaleLowerCase("it");
+  const matches = data.students
+    .filter((s) => {
+      const haystack = normalized(
+        [s.name, s.birth, date(s.birth), s.schedule].join(" "),
+      );
+      return normalized(query.trim())
+        .split(/\s+/)
+        .every((part) => haystack.includes(part));
+    })
+    .sort((a, b) =>
+      a.name.localeCompare(b.name, "it", { sensitivity: "base" }),
+    );
   const action = (action: string) =>
     p &&
     leave() &&
@@ -228,22 +305,21 @@ function App() {
     <div className="layout">
       <nav>
         {logo}
-        <h4>Allievi</h4>
-        <select
-          aria-label="Allievo"
-          value={sid || 0}
-          onChange={(e) => go(+e.target.value)}
+        <h4>Gestione allievi</h4>
+        <button
+          className={view === "Allievi" ? "on" : ""}
+          onClick={() => go(0, "Allievi")}
         >
-          <option value="0" disabled>
-            Seleziona
-          </option>
-          {data.students.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        <button onClick={() => go(0, "Profilo")}>＋ Nuovo allievo</button>
+          Allievi ({data.students.length})
+        </button>
+        {current && (
+          <div className="selected-student">
+            Selezionato: <b>{current.name}</b>
+          </div>
+        )}
+        {view !== "Allievi" && (
+          <button onClick={() => go(0, "Profilo")}>＋ Nuovo allievo</button>
+        )}
         <button onClick={() => leave() && send("logout", {})}>Esci</button>
       </nav>
       <main>
@@ -256,24 +332,45 @@ function App() {
         <header>
           <div>
             <small>AREA TRAINER / ALLIEVI</small>
-            <h1>{current?.name || "Nuovo allievo"}</h1>
+            <h1>
+              {view === "Allievi"
+                ? "Anagrafica allievi"
+                : current?.name || "Nuovo allievo"}
+            </h1>
             {current?.schedule}
           </div>
-          {current && (
-            <button
-              className="primary"
-              onClick={() =>
-                create({
-                  title: "Nuovo piano",
-                  from: "",
-                  to: "",
-                  notes: "",
-                  days: [blankDay()],
-                })
-              }
-            >
-              ＋ Nuovo piano
+          {view === "Allievi" ? (
+            <button className="primary" onClick={() => go(0, "Profilo")}>
+              ＋ Nuovo allievo
             </button>
+          ) : (
+            current &&
+            view === "Piani" && (
+              <div className="header-actions">
+                {p && (
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => openPrint(p)}
+                  >
+                    Stampa scheda
+                  </button>
+                )}
+                <button
+                  onClick={() =>
+                    create({
+                      title: "Nuovo piano",
+                      from: "",
+                      to: "",
+                      notes: "",
+                      days: [blankDay()],
+                    })
+                  }
+                >
+                  ＋ Nuovo piano
+                </button>
+              </div>
+            )
           )}
         </header>
         {current && (
@@ -289,14 +386,98 @@ function App() {
             ))}
           </div>
         )}
-        {!current || view === "Profilo" ? (
+        {view === "Allievi" ? (
+          <section className="student-directory">
+            <label>
+              Cerca allievi
+              <input
+                type="search"
+                placeholder="Nome, nascita o giorni di allenamento"
+                value={query}
+                onChange={(e) => searchStudents(e.target.value)}
+              />
+            </label>
+            <p className="student-count" role="status">
+              {matches.length} di {data.students.length} allievi
+            </p>
+            {matches.length ? (
+              <div className="student-list">
+                {matches.map((a) => {
+                  const nPlans = data.plans.filter(
+                    (p) => p.student === a.id,
+                  ).length;
+                  return (
+                    <article key={a.id} className="student-card">
+                      <div className="student-info">
+                        <h3>{a.name}</h3>
+                        <p>
+                          {a.birth
+                            ? "Nascita: " + date(a.birth)
+                            : "Data di nascita non inserita"}
+                        </p>
+                        {a.schedule && <p>Allenamento: {a.schedule}</p>}
+                        <small>
+                          {nPlans} {nPlans === 1 ? "piano" : "piani"}
+                        </small>
+                      </div>
+                      <div className="student-actions">
+                        <button
+                          className="primary"
+                          aria-label={`Piani di ${a.name}`}
+                          onClick={() => go(a.id)}
+                        >
+                          Piani →
+                        </button>
+                        <button
+                          aria-label={`Modifica ${a.name}`}
+                          onClick={() => go(a.id, "Profilo")}
+                        >
+                          Modifica
+                        </button>
+                        <button
+                          className="danger"
+                          disabled={busy}
+                          aria-label={`Elimina ${a.name}`}
+                          onClick={() => removeStudent(a)}
+                        >
+                          Elimina
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <p>
+                {data.students.length
+                  ? "Nessun allievo trovato. Prova un altro termine."
+                  : "Non hai ancora allievi. Crea il primo per iniziare."}
+              </p>
+            )}
+          </section>
+        ) : !current || view === "Profilo" ? (
           <>
             <section>
               <h2>Anagrafica</h2>
               <div className="grid">
-                {input(person, "name", "Nome o pseudonimo", edit)}
-                {input(person, "schedule", "Giorni di allenamento", edit)}
-                {input(person, "birth", "Data di nascita", edit, "date")}
+                {input(person, "name", "Nome o pseudonimo", (a) => {
+                  edit(a);
+                  mark(true);
+                })}
+                {input(person, "schedule", "Giorni di allenamento", (a) => {
+                  edit(a);
+                  mark(true);
+                })}
+                {input(
+                  person,
+                  "birth",
+                  "Data di nascita",
+                  (a) => {
+                    edit(a);
+                    mark(true);
+                  },
+                  "date",
+                )}
               </div>
               <button
                 className="primary"
@@ -307,6 +488,18 @@ function App() {
               >
                 Salva allievo
               </button>
+              <button onClick={() => go(0, "Allievi")}>
+                ← Tutti gli allievi
+              </button>
+              {current && (
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => removeStudent(current)}
+                >
+                  Elimina allievo
+                </button>
+              )}
             </section>
             {current && (
               <section>
@@ -361,7 +554,14 @@ function App() {
             {plans
               .filter((a) => a.status === "Archivio")
               .sort((a, b) => b.activated!.localeCompare(a.activated!))
-              .map(link)}
+              .map((a) => (
+                <div className="bar" key={a.id}>
+                  {link(a)}
+                  <button disabled={busy} onClick={() => openPrint(a)}>
+                    Stampa scheda
+                  </button>
+                </div>
+              ))}
             {!plans.some((a) => a.archived) && "Archivio vuoto"}
           </section>
         ) : (
@@ -405,9 +605,11 @@ function App() {
                       Archivia
                     </button>
                   )}
-                  <button disabled={dirty} onClick={() => preview(true)}>
-                    Anteprima / Stampa
-                  </button>
+                  {dirty && (
+                    <small className="print-hint">
+                      Salva il piano prima di stampare.
+                    </small>
+                  )}
                 </div>
                 <Editor
                   key={p.id}
@@ -483,7 +685,7 @@ function Editor({
               warmRows: "Riscaldamento",
               activationRows: "Attivazione",
               rows: "Esercizi",
-              endRows: "Addome / finale",
+              endRows: "Finale",
             } as Record<string, string>
           )[String(path[2])] || "Dati del giorno";
         const detail =
@@ -584,8 +786,8 @@ function Editor({
             "area",
           )}
           {phase("rows", "Esercizi", catalog)}
-          {phase("endRows", "Addome / finale", endCatalog)}
-          {input(d, "end", "Note addome / finale (facoltative)", day, "area")}
+          {phase("endRows", "Finale", endCatalog)}
+          {input(d, "end", "Note finale (facoltative)", day, "area")}
           {input(d, "notes", "Note del giorno", day, "area")}
         </section>
       </fieldset>

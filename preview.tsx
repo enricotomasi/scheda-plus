@@ -73,8 +73,8 @@ export function Preview({
     add("Attivazione", d.activation);
     addExercises("Attivazione", d.activationRows || []);
     addExercises("Esercizi", d.rows, true);
-    add("Addome / finale", d.end);
-    addExercises("Addome / finale", d.endRows || []);
+    add("Finale", d.end);
+    addExercises("Finale", d.endRows || []);
     add("Note", d.notes);
     return {
       head,
@@ -146,7 +146,11 @@ export function Preview({
         {oversize && (
           <b>Un riquadro supera la pagina. Riduci il testo o cambia formato.</b>
         )}
-        <button disabled={oversize} onClick={() => window.print()}>
+        <button
+          className="primary"
+          disabled={oversize || pages.length === 0}
+          onClick={() => window.print()}
+        >
           Stampa / Salva PDF
         </button>
         {mini && !fits && "Giorno su più pagine: usa Mini A5."}
@@ -159,7 +163,7 @@ export function Preview({
           </div>
         ))}
       </div>
-      {outputSheets()}
+      <div className="paper-scroll">{outputSheets()}</div>
     </div>
   );
   function outputSheets() {

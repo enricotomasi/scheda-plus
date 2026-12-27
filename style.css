@@ -322,9 +322,8 @@ aside {
     margin: 0;
   }
 }
-@media screen and (max-width: 850px) {
-  .full,
-  .mini {
+@media screen {
+  .paper-scroll {
     overflow-x: auto;
   }
   .tools {
@@ -347,4 +346,71 @@ aside {
   border: 1px solid #9db993;
   padding: 8px 12px;
   border-radius: 8px;
+}
+
+.header-actions,
+.student-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.selected-student {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  padding: 8px 0;
+  color: #d6f5c2;
+}
+.student-list {
+  display: grid;
+  gap: 10px;
+}
+.student-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+}
+.student-info {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.student-info p {
+  margin: 4px 0;
+}
+.student-count {
+  color: #42615a;
+  margin: 4px 0 16px;
+}
+.danger {
+  color: #9c2c22;
+  border-color: #e4bab4;
+}
+.danger:hover {
+  color: #782017;
+  background: #fee8e5;
+}
+.print-hint {
+  color: #73301c;
+  text-transform: none;
+  letter-spacing: 0;
+}
+@media (max-width: 850px) {
+  .selected-student {
+    order: 4;
+    width: 100%;
+    padding: 0;
+  }
+  .student-actions {
+    width: 100%;
+  }
+  .student-actions button {
+    flex: 1 1 auto;
+  }
+  .tools {
+    gap: 5px;
+  }
 }
